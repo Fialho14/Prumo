@@ -2,18 +2,28 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, PencilLine, Plus } from "lucide-react";
+import { ArrowRight, PencilLine, Plus, SlidersHorizontal } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { quickEditSnapshotAction } from "@/app/actions";
 import { usePrivacy } from "@/components/shell/privacy-provider";
 import { PrivateAmount } from "@/components/ui/private-amount";
 import { Modal } from "@/components/ui/modal";
+import { aggregateChartPoints, defaultChartCategoryIds, sumChartCategoryValues } from "@/lib/domain/chart";
 import { centsToInput, formatCurrency, formatPercent, parseMoneyToCents } from "@/lib/domain/money";
 import { daysAgoLabel, formatDate } from "@/lib/domain/dates";
 import type { CategoryBalance, DashboardData } from "@/lib/domain/types";
 import { CategoryIcon } from "./category-icon";
+import { setChartCategoryIds, useDashboardPreferences, type DashboardMetric } from "./dashboard-preferences";
 import { WorthChart } from "./worth-chart";
 import styles from "./finance.module.css";
+
+type HeroMetric = { amountCents: number | null; label: string; heading: string; signed?: boolean };
+
+function HeroAmount({ metric, className, id }: { metric: HeroMetric; className?: string; id?: string }) {
+  return metric.amountCents === null
+    ? <span className={className} id={id}>—</span>
+    : <PrivateAmount amountCents={metric.amountCents} className={className} id={id} showSign={metric.signed} />;
+}
 
 export function DashboardView({ data, today }: { data: DashboardData; today: string }) {
   const router = useRouter();
@@ -26,12 +36,17 @@ export function DashboardView({ data, today }: { data: DashboardData; today: str
   const [sameDateConflict, setSameDateConflict] = useState(false);
   const quickEditInputRef = useRef<HTMLInputElement>(null);
   const submitInFlightRef = useRef(false);
-  const heroAmountSize =
-    data.stats.totalCents >= 10_000_000_000
-      ? "long"
-      : data.stats.totalCents >= 100_000_000
-        ? "medium"
-        : "short";
+  const preferences = useDashboardPreferences();
+  const defaultCategoryIds = useMemo(() => defaultChartCategoryIds(data.chartCategories), [data.chartCategories]);
+  const selectedCategoryIds = useMemo(() => {
+    if (preferences.chartCategoryIds === null) return defaultCategoryIds;
+    const savedIds = new Set(preferences.chartCategoryIds);
+    return data.chartCategories.filter((category) => savedIds.has(category.id)).map((category) => category.id);
+  }, [data.chartCategories, defaultCategoryIds, preferences.chartCategoryIds]);
+  const selectedPoints = useMemo(
+    () => selectedCategoryIds.length ? aggregateChartPoints(data.chart, selectedCategoryIds) : [],
+    [data.chart, selectedCategoryIds],
+  );
 
   const editedCents = useMemo(() => {
     try {
@@ -101,31 +116,85 @@ export function DashboardView({ data, today }: { data: DashboardData; today: str
     );
   }
 
+  const chartTotal = selectedPoints.at(-1)?.totalCents ?? null;
+  const chartFirst = selectedPoints[0];
+  const chartPrevious = data.previous
+    ? sumChartCategoryValues(data.previous.values, new Set(selectedCategoryIds))
+    : chartTotal;
+  const sinceFirst = `desde ${formatDate(data.first!.date)}`;
+  const sinceChartFirst = chartFirst ? `desde ${formatDate(chartFirst.date)} no gráfico` : "desde o início no gráfico";
+  const metrics: Record<DashboardMetric, HeroMetric> = {
+    total: { amountCents: data.stats.totalCents, label: "património total", heading: "Património" },
+    chartTotal: { amountCents: chartTotal, label: "total do gráfico", heading: "Total do gráfico" },
+    change: {
+      amountCents: data.stats.deltaCents,
+      label: "desde o último registo",
+      heading: "Variação desde o último registo",
+      signed: true,
+    },
+    chartChange: {
+      amountCents: chartTotal === null ? null : chartTotal - (chartPrevious ?? chartTotal),
+      label: "desde o último registo no gráfico",
+      heading: "Variação desde o último registo no gráfico",
+      signed: true,
+    },
+    growth: {
+      amountCents: data.stats.growthCents,
+      label: sinceFirst,
+      heading: `Variação ${sinceFirst}`,
+      signed: true,
+    },
+    chartGrowth: {
+      amountCents: chartTotal === null || !chartFirst ? null : chartTotal - chartFirst.totalCents,
+      label: sinceChartFirst,
+      heading: `Variação ${sinceChartFirst}`,
+      signed: true,
+    },
+  };
+  const mainMetric = metrics[preferences.metrics.main];
+  const firstMetric = metrics[preferences.metrics.firstLine];
+  const secondMetric = metrics[preferences.metrics.secondLine];
+  const magnitude = Math.abs(mainMetric.amountCents ?? 0);
+  const heroAmountSize = magnitude >= 10_000_000_000 ? "long" : magnitude >= 100_000_000 ? "medium" : "short";
+
   return (
     <main className={styles.page}>
       <section className={styles.heroGrid} aria-labelledby="patrimonio-heading">
         <div className={styles.worthHero}>
-          <h1 className={styles.eyebrow} id="patrimonio-heading">
-            Património <span className={styles.heroDate}>· {formatDate(data.latest.date)}</span>
-          </h1>
+          <div className={styles.heroHeading}>
+            <h1 className={styles.eyebrow} id="patrimonio-heading">
+              {mainMetric.heading} <span className={styles.heroDate}>· {formatDate(data.latest.date)}</span>
+            </h1>
+            <Link
+              aria-label="Personalizar resumo"
+              className={styles.heroSettingsLink}
+              href="/definicoes#resumo-visao-geral"
+              title="Personalizar resumo"
+            >
+              <SlidersHorizontal aria-hidden="true" size={16} />
+            </Link>
+          </div>
           <button
             className={styles.heroAmountButton}
             data-value-size={isPrivacyMode ? "short" : heroAmountSize}
             onClick={togglePrivacyMode}
             type="button"
             aria-label={isPrivacyMode ? "Mostrar valores" : "Ocultar valores"}
+            aria-describedby={isPrivacyMode ? undefined : "patrimonio-valor"}
           >
-            <PrivateAmount className={styles.heroAmount} amountCents={data.stats.totalCents} />
+            <HeroAmount className={styles.heroAmount} id="patrimonio-valor" metric={mainMetric} />
           </button>
           <p className={styles.heroChange}>
-            <strong className={data.stats.deltaCents >= 0 ? styles.positive : styles.negative}>
-              <PrivateAmount amountCents={data.stats.deltaCents} showSign />
+            <strong className={firstMetric.signed && firstMetric.amountCents !== null
+              ? firstMetric.amountCents >= 0 ? styles.positive : styles.negative
+              : undefined}>
+              <HeroAmount metric={firstMetric} />
             </strong>
-            <span>desde o último registo</span>
+            <span>{firstMetric.label}</span>
           </p>
           <p className={styles.heroChange}>
-            <strong><PrivateAmount amountCents={data.stats.growthCents} showSign /></strong>
-            <span>desde {formatDate(data.first!.date)}</span>
+            <strong><HeroAmount metric={secondMetric} /></strong>
+            <span>{secondMetric.label}</span>
           </p>
           <Link className={styles.heroAction} href="/registos/novo">
             <Plus size={16} /> Atualizar património
@@ -199,7 +268,13 @@ export function DashboardView({ data, today }: { data: DashboardData; today: str
         </div>
       </section>
 
-      <WorthChart categories={data.chartCategories} points={data.chart} />
+      <WorthChart
+        categories={data.chartCategories}
+        hasCustomSelection={preferences.chartCategoryIds !== null}
+        onCategoryIdsChange={setChartCategoryIds}
+        selectedCategoryIds={selectedCategoryIds}
+        selectedPoints={selectedPoints}
+      />
 
       <section className={styles.insightsSection} aria-labelledby="insights-heading">
         <h2 className={styles.sectionHeading} id="insights-heading">Leituras</h2>

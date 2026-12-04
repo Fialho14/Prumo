@@ -1,11 +1,12 @@
 "use client";
 
-import { ArchiveRestore, Database, Eye, FileSpreadsheet, LockKeyhole, Palette } from "lucide-react";
+import { ArchiveRestore, Database, Eye, FileSpreadsheet, LockKeyhole, Palette, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
 import { usePrivacy } from "@/components/shell/privacy-provider";
 import { useTheme, type ThemePreference } from "@/components/shell/theme-provider";
 import type { AutomaticBackupSettings } from "@/lib/services/backups";
 import type { DatabaseStatus } from "@/lib/domain/types";
+import { DASHBOARD_METRICS, setDashboardMetric, useDashboardPreferences } from "./dashboard-preferences";
 import styles from "./finance.module.css";
 
 const THEMES: Array<{ value: ThemePreference; label: string }> = [
@@ -13,6 +14,12 @@ const THEMES: Array<{ value: ThemePreference; label: string }> = [
   { value: "light", label: "Claro" },
   { value: "dark", label: "Escuro" },
 ];
+
+const SUMMARY_POSITIONS = [
+  { key: "main", label: "Valor principal" },
+  { key: "firstLine", label: "Primeira linha" },
+  { key: "secondLine", label: "Segunda linha" },
+] as const;
 
 function statusLabel(status: DatabaseStatus): string {
   if (status.code === "ready") return "Disponível e verificada";
@@ -33,6 +40,7 @@ export function SettingsView({
 }) {
   const { theme, setTheme } = useTheme();
   const { isPrivacyMode, setPrivacyMode } = usePrivacy();
+  const { metrics } = useDashboardPreferences();
   const ready = status.code === "ready";
 
   return (
@@ -115,6 +123,32 @@ export function SettingsView({
           ) : (
             <span className={styles.mutedNote}>Nenhum backup será escrito para um volume indisponível.</span>
           )}
+        </section>
+
+        <section
+          aria-labelledby="resumo-visao-geral-heading"
+          className={`${styles.settingsSection} ${styles.settingsWide}`}
+          id="resumo-visao-geral"
+        >
+          <SlidersHorizontal aria-hidden="true" size={20} />
+          <h2 id="resumo-visao-geral-heading">Resumo da visão geral</h2>
+          <p>As opções do gráfico acompanham as categorias escolhidas em Evolução. As escolhas ficam guardadas neste browser.</p>
+          <div className={styles.summaryFields}>
+            {SUMMARY_POSITIONS.map(({ key, label }) => (
+              <label className={styles.fieldLabel} key={key}>
+                {label}
+                <select
+                  className={styles.selectInput}
+                  onChange={(event) => setDashboardMetric(key, event.target.value)}
+                  value={metrics[key]}
+                >
+                  {Object.entries(DASHBOARD_METRICS).map(([metric, name]) => (
+                    <option key={metric} value={metric}>{name}</option>
+                  ))}
+                </select>
+              </label>
+            ))}
+          </div>
         </section>
 
         <section className={`${styles.settingsSection} ${styles.settingsWide}`}>

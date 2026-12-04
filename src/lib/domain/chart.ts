@@ -1,4 +1,4 @@
-import type { Category, ChartPoint } from "@/lib/domain/types";
+import type { Category, ChartPoint, SnapshotValue } from "@/lib/domain/types";
 
 export type ChartRange = "1M" | "3M" | "6M" | "1Y" | "ALL";
 
@@ -26,11 +26,15 @@ export function aggregateChartPoints(
   const selected = new Set(categoryIds);
   return points.map((point) => ({
     ...point,
-    totalCents: point.values.reduce(
-      (sum, value) => sum + (selected.has(value.categoryId) ? value.amountCents : 0),
-      0,
-    ),
+    totalCents: sumChartCategoryValues(point.values, selected),
   }));
+}
+
+export function sumChartCategoryValues(values: SnapshotValue[], categoryIds: ReadonlySet<string>) {
+  return values.reduce(
+    (sum, value) => sum + (categoryIds.has(value.categoryId) ? value.amountCents : 0),
+    0,
+  );
 }
 
 function isoToUtc(date: string) {

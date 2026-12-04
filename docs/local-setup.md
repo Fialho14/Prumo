@@ -8,6 +8,8 @@ O Prumo é um tracker pessoal de património: mostra quanto dinheiro existe, ond
 
 Na visão geral, o gráfico de evolução soma por omissão todas as categorias exceto investimento e poupança. Usa o botão de categorias junto aos períodos para escolher exatamente o que entra na linha; toda a estatística do gráfico acompanha essa seleção.
 
+Usa o ícone junto ao valor principal ou abre **Definições → Resumo da visão geral** para escolher o valor principal e as duas linhas abaixo. As opções do gráfico acompanham as categorias selecionadas em Evolução. O resumo e a seleção de categorias ficam guardados neste browser.
+
 Para avaliar uma compra grande sem alterar dados, abre `⌘ K` e escolhe **Simular uma compra grande**. O cenário começa apenas com categorias do tipo disponível, permite incluir outras fontes e mostra quanto sai de cada uma, o défice ou património restante e o capital protegido. A simulação existe apenas na página: não cria snapshots, não escreve na base de dados e é descartada ao sair ou recarregar.
 
 ## Instalação rápida
@@ -62,7 +64,7 @@ Há uma separação deliberada entre dados privados e ficheiros grandes de execu
 | Base de dados privada configurada | valor de `FINANCE_DB_PATH` | Sim |
 | Backups locais | pasta `backups` ao lado da base de dados | Sim |
 | Dependências e build | `~/Library/Application Support/Prumo/runtime` | Não |
-| Preferências de tema/privacidade | armazenamento local do browser | Não contém o histórico financeiro |
+| Preferências de tema, privacidade, resumo e filtro do gráfico | armazenamento local do browser | Não contém o histórico financeiro |
 
 `node_modules` e `.next` no projeto são links simbólicos para o runtime externo. Assim, mesmo que o projeto esteja num volume pequeno, centenas de megabytes de dependências e cache ficam no disco principal do Mac. Para escolher outro local, configura `PRUMO_RUNTIME_DIR` com um caminho absoluto.
 

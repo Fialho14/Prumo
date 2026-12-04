@@ -5,12 +5,10 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerE
 import { usePrivacy } from "@/components/shell/privacy-provider";
 import { PrivateAmount } from "@/components/ui/private-amount";
 import {
-  aggregateChartPoints,
   areaPath,
   calculateChartDomain,
   calculateChartStats,
   chartCoordinates,
-  defaultChartCategoryIds,
   filterChartPoints,
   filterPreviousChartPoints,
   linePath,
@@ -40,31 +38,29 @@ const TYPE_LABELS: Record<CategoryType, string> = {
 
 export function WorthChart({
   categories,
-  points,
+  hasCustomSelection,
+  selectedCategoryIds,
+  selectedPoints,
+  onCategoryIdsChange,
 }: {
   categories: Category[];
-  points: ChartPoint[];
+  hasCustomSelection: boolean;
+  selectedCategoryIds: string[];
+  selectedPoints: ChartPoint[];
+  onCategoryIdsChange: (ids: string[] | null) => void;
 }) {
   const [range, setRange] = useState<ChartRange>("ALL");
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const [plotWidth, setPlotWidth] = useState(1000);
   const [filterOpen, setFilterOpen] = useState(false);
-  const [selectedCategoryIds, setSelectedCategoryIds] = useState<string[]>(() =>
-    defaultChartCategoryIds(categories),
-  );
   const canvasRef = useRef<HTMLDivElement>(null);
   const filterRef = useRef<HTMLDivElement>(null);
   const filterButtonRef = useRef<HTMLButtonElement>(null);
   const { isPrivacyMode } = usePrivacy();
-  const defaultCategoryIds = useMemo(() => defaultChartCategoryIds(categories), [categories]);
   const selectedCategorySet = useMemo(() => new Set(selectedCategoryIds), [selectedCategoryIds]);
   const selectedCategories = useMemo(
     () => categories.filter((category) => selectedCategorySet.has(category.id)),
     [categories, selectedCategorySet],
-  );
-  const selectedPoints = useMemo(
-    () => aggregateChartPoints(points, selectedCategoryIds),
-    [points, selectedCategoryIds],
   );
   const visible = useMemo(
     () => selectedCategoryIds.length === 0 ? [] : filterChartPoints(selectedPoints, range),
@@ -81,9 +77,6 @@ export function WorthChart({
   const active = activeIndex === null ? null : coordinates[activeIndex];
   const hasChart = coordinates.length > 0;
   const allSelected = selectedCategoryIds.length === categories.length;
-  const defaultSelected =
-    selectedCategoryIds.length === defaultCategoryIds.length &&
-    defaultCategoryIds.every((id) => selectedCategorySet.has(id));
   const selectionLabel =
     selectedCategories.length === 0
       ? "Selecionar"
@@ -157,8 +150,8 @@ export function WorthChart({
     if (event.key === "Escape") setActiveIndex(null);
   };
 
-  const changeSelection = (next: string[]) => {
-    setSelectedCategoryIds(next);
+  const changeSelection = (next: string[] | null) => {
+    onCategoryIdsChange(next);
     setActiveIndex(null);
   };
 
@@ -265,8 +258,8 @@ export function WorthChart({
                     Todas
                   </button>
                   <button
-                    disabled={defaultSelected}
-                    onClick={() => changeSelection(defaultCategoryIds)}
+                    disabled={!hasCustomSelection}
+                    onClick={() => changeSelection(null)}
                     type="button"
                   >
                     Repor padrão
